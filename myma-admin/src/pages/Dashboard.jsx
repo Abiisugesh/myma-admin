@@ -78,6 +78,24 @@ function Dashboard() {
   ] = useState(false);
 
 
+  // Persist read notifications in this browser so refreshes do not
+  // make the same order/stock alert unread again.
+  const [
+    readNotificationIds,
+    setReadNotificationIds,
+  ] = useState(() => {
+    try {
+      const saved = localStorage.getItem(
+        "myma_admin_read_notifications"
+      );
+      return saved ? JSON.parse(saved) : [];
+    } catch (error) {
+      console.warn("Unable to load read notifications:", error);
+      return [];
+    }
+  });
+
+
   // ======================================================
   // LOGOUT POPUP
   // ======================================================
@@ -1694,8 +1712,54 @@ function Dashboard() {
     ]);
 
 
-  const notificationCount =
-    notifications.length;
+  // Only unread notifications contribute to the bell badge.
+  const unreadNotifications = useMemo(() => {
+    const readIds = new Set(readNotificationIds);
+    return notifications.filter(
+      (notification) => !readIds.has(notification.id)
+    );
+  }, [notifications, readNotificationIds]);
+
+  const notificationCount = unreadNotifications.length;
+
+  const markNotificationAsRead = (notificationId) => {
+    setReadNotificationIds((currentIds) => {
+      if (currentIds.includes(notificationId)) {
+        return currentIds;
+      }
+
+      const updatedIds = [...currentIds, notificationId];
+      try {
+        localStorage.setItem(
+          "myma_admin_read_notifications",
+          JSON.stringify(updatedIds)
+        );
+      } catch (error) {
+        console.warn("Unable to save notification status:", error);
+      }
+      return updatedIds;
+    });
+  };
+
+  const markAllNotificationsAsRead = () => {
+    setReadNotificationIds((currentIds) => {
+      const updatedIds = [
+        ...new Set([
+          ...currentIds,
+          ...notifications.map((notification) => notification.id),
+        ]),
+      ];
+      try {
+        localStorage.setItem(
+          "myma_admin_read_notifications",
+          JSON.stringify(updatedIds)
+        );
+      } catch (error) {
+        console.warn("Unable to save notification status:", error);
+      }
+      return updatedIds;
+    });
+  };
 
 
   // ======================================================
@@ -2541,19 +2605,23 @@ function Dashboard() {
                     </div>
 
 
-                    <span
-                      className="
-                        rounded-full
-                        bg-[#F0ECFF]
-                        px-2
-                        py-1
-                        text-[8px]
-                        font-black
-                        text-[#6B4FD3]
-                      "
-                    >
-                      {notificationCount}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="rounded-full bg-[#F0ECFF] px-2 py-1 text-[8px] font-black text-[#6B4FD3]"
+                      >
+                        {notificationCount} unread
+                      </span>
+
+                      {notificationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotificationsAsRead}
+                          className="text-[9px] font-bold text-[#6B4FD3] transition hover:text-[#4D32B5]"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
 
                   </div>
 
@@ -2628,6 +2696,12 @@ function Dashboard() {
                       "
                     >
 
+                      {notificationCount === 0 && notifications.length > 0 && (
+                        <div className="border-b border-[#EEE9FF] bg-[#FBFAFF] px-4 py-2 text-[9px] font-semibold text-[#81799C]">
+                          You are all caught up. Previous alerts are shown below.
+                        </div>
+                      )}
+
                       {notifications.map(
                         (
                           notification
@@ -2635,6 +2709,7 @@ function Dashboard() {
 
                           const Icon =
                             notification.icon;
+                          const isRead = readNotificationIds.includes(notification.id);
 
 
                           return (
@@ -2646,10 +2721,8 @@ function Dashboard() {
                               type="button"
                               onClick={() => {
 
-                                setNotificationOpen(
-                                  false
-                                );
-
+                                markNotificationAsRead(notification.id);
+                                setNotificationOpen(false);
 
                                 if (
                                   notification.type ===
@@ -2669,7 +2742,7 @@ function Dashboard() {
                                 }
 
                               }}
-                              className="
+                              className={`
                                 flex
                                 w-full
                                 items-start
@@ -2681,7 +2754,8 @@ function Dashboard() {
                                 text-left
                                 transition
                                 hover:bg-[#FBFAFF]
-                              "
+                                ${isRead ? "bg-white opacity-70" : "bg-[#F8F6FF]"}
+                              `}
                             >
 
                               {/* ICON */}
@@ -2723,17 +2797,17 @@ function Dashboard() {
                                 "
                               >
 
-                                <p
-                                  className="
-                                    text-[10px]
-                                    font-black
-                                    text-[#211B38]
-                                  "
-                                >
-                                  {
-                                    notification.title
-                                  }
-                                </p>
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className={`text-[10px] text-[#211B38] ${isRead ? "font-semibold" : "font-black"}`}>
+                                    {notification.title}
+                                  </p>
+                                  {!isRead && (
+                                    <span
+                                      className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#6B4FD3]"
+                                      title="Unread"
+                                    />
+                                  )}
+                                </div>
 
 
                                 <p
